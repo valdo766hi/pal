@@ -111,6 +111,21 @@ async function setup() {
 }
 
 describe("lazy scoped skills", () => {
+  it("declares the namespaces of the tools merged into the chat context extension", async () => {
+    const f = await setup();
+    const names = ["instructions", "skills", "working-state"];
+    const { system, results } = await f.run([
+      `return ${JSON.stringify(names)}.reduce(async (all, name) => {
+        const found = await describeNamespace(name);
+        return [await all, name, typeof found?.instructions, found?.tools.length > 0].join("/");
+      }, "");`,
+    ]);
+    for (const name of names) {
+      expect(system[0]).toMatch(new RegExp(`^- ${name}: `, "m"));
+      expect(results).toContain(`${name}/string/true`);
+    }
+  });
+
   it("discovers metadata without bodies, reads relevant skills through Code Mode, and keeps projects separate", async () => {
     const f = await setup();
     await skill(f.global, "global library", "Global 界", "GLOBAL-LAZY-BODY");

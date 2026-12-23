@@ -489,9 +489,10 @@ export async function openPal(
       ...chatContext.extension,
       tools: [
         ...(chatContext.extension.tools ?? []),
-        ...(instructions.extension.tools ?? []),
-        ...(skills.extension.tools ?? []),
-        ...(working.extension.tools ?? []),
+        // Only these extensions' parts are installed, so each tool carries the namespace its extension declares.
+        ...[instructions.extension, skills.extension, working.extension].flatMap(({ namespace, tools = [] }) =>
+          tools.map((tool) => (namespace === undefined ? tool : { ...tool, namespace })),
+        ),
       ],
       sections: [
         ...(chatContext.extension.sections ?? []),
