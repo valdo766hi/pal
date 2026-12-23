@@ -117,7 +117,7 @@ for await (const line of readline.createInterface({ input: process.stdin, crlfDe
             models: [
               {
                 value: "sonnet",
-                resolvedModel: "claude-sonnet-4-5",
+                resolvedModel: "claude-sonnet-4-6",
                 displayName: "Sonnet",
                 description: "Fixture model",
                 supportsAdaptiveThinking: true,
