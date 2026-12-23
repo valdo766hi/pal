@@ -146,7 +146,10 @@ describe("isolated provider onboarding", () => {
     await page.getByRole("button", { name: /^Model and reasoning:/ }).click();
     await page.getByRole("button", { name: /^Choose model \(/ }).click();
     await page.getByLabel("Search models").fill("deepseek-flash-latest");
-    await page.getByRole("radiogroup", { name: "OpenRouter models" }).getByRole("radio").click();
+    await page
+      .getByRole("radiogroup", { name: "OpenRouter models" })
+      .getByRole("radio", { name: /deepseek-flash-latest$/ })
+      .click();
     if (width < 700) await page.keyboard.press("Escape");
     await send(page, "Hello from the provider fixture");
     expect(provider.requests.at(-1)?.path).toBe("/api/v1/chat/completions");
@@ -207,7 +210,7 @@ describe("isolated provider onboarding", () => {
     if (kind === "key") await page.getByLabel("Search models").fill("deepseek-flash-latest");
     await models
       .getByRole("radio", {
-        name: kind === "chatgpt" ? /gpt-5\.5/ : kind === "key" ? /deepseek-flash-latest/ : /local-a/,
+        name: kind === "chatgpt" ? /gpt-5\.5/ : kind === "key" ? /deepseek-flash-latest$/ : /local-a/,
       })
       .check();
     await expect.poll(() => next.isEnabled()).toBe(true);
