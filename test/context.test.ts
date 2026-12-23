@@ -404,6 +404,17 @@ describe("context breakdown", () => {
     );
   });
 
+  it("ends a tool's declaration only at a namespace's own line, whole or cut short", () => {
+    const pack = `### \`mcp__srv__search\`\nPack files. Arguments:\n- files: ${"paths to include ".repeat(40)}\n- srv`;
+    const tokensOf = (next: string) => {
+      const codemode = `<codemode>\n- srv: Srv (MCP server)\n\n${pack}\n\n${next}\n</codemode>`;
+      const message: Message = { role: "system", content: "", sections: { codemode }, timestamp: 1 };
+      return contextBreakdown([message], agent, owners).categories.find(({ id }) => id === "tools:mcp")?.tokens;
+    };
+    for (const next of ["- files: Project files", "- files: Project…"])
+      expect(tokensOf(next)).toBe(estimateTextTokens(`${pack}\n`));
+  });
+
   it("bounds item lists and reachable tools, counting the rest", () => {
     const skills = Array.from({ length: 60 }, (_, index) => ({ name: `skill-${index}`, path: `/s/${index}` }));
     const many = Array.from({ length: 60 }, (_, index) => declared(`mcp__srv__tool_${index}`));

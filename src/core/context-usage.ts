@@ -47,12 +47,16 @@ export function contextBreakdown(
   const tools = new Map<string, Owner>();
   const sections = new Map<string, Owner>();
   const namespaces = new Map<string, string>();
+  const namespaceLines = new Set<string>();
   for (const extension of agent.extensions) {
     const found = owner(extension.name);
     for (const tool of extension.tools ?? []) {
       tools.set(tool.name, found);
       const namespace = tool.namespace ?? extension.namespace;
-      if (namespace !== undefined) namespaces.set(tool.name, namespace.name);
+      if (namespace === undefined) continue;
+      namespaces.set(tool.name, namespace.name);
+      const description = namespace.description?.trim().replace(/\s+/g, " ");
+      namespaceLines.add(`- ${namespace.name}${description ? `: ${description}` : ""}`);
     }
     for (const section of extension.sections ?? []) sections.set(section.key, found);
   }
@@ -77,7 +81,7 @@ export function contextBreakdown(
       for (const [key, text] of Object.entries(message.sections ?? {})) {
         if (text === null) continue;
         if (key === "instructions") add("system", "System prompt", estimateTextTokens(text));
-        else if (key === CODEMODE_TOOL_NAME) inlined = codemode(text, tools, namespaces, add, tool);
+        else if (key === CODEMODE_TOOL_NAME) inlined = codemode(text, tools, namespaces, namespaceLines, add, tool);
         else {
           const found = sections.get(key);
           const label = SECTIONS[key] ?? (found === undefined ? key : `${found.label} · ${key}`);
@@ -180,17 +184,21 @@ function codemode(
   text: string,
   tools: ReadonlyMap<string, Owner>,
   namespaces: ReadonlyMap<string, string>,
+  namespaceLines: ReadonlySet<string>,
   add: (id: string, label: string, tokens: number, item?: string) => void,
   tool: (name: string, tokens: number, item?: string) => void,
 ): Set<string> {
   const inlined = new Set<string>();
-  // A description may hold list items of its own, so only a declared namespace's line ends a tool's declaration.
-  const names = new Set(namespaces.values());
+  // A description may hold list items of its own, so only a declared namespace's line ends a tool's declaration. Pi cuts
+  // long ones short with "…".
+  const endsTool = (line: string) =>
+    namespaceLines.has(line) ||
+    (line.endsWith("…") && [...namespaceLines].some((whole) => whole.startsWith(line.slice(0, -1))));
   const chunks = text
     .split(/\n(?=## |### `|Namespaces of tools scripts can call|- [^\n]+)/)
     .reduce<string[]>((all, part) => {
-      const line = /^- ([^\n:]+)/.exec(part)?.[1];
-      if (line === undefined || names.has(line) || all.length === 0) all.push(part);
+      const line = /^- [^\n]+/.exec(part)?.[0];
+      if (line === undefined || endsTool(line) || all.length === 0) all.push(part);
       else all[all.length - 1] += `\n${part}`;
       return all;
     }, []);
