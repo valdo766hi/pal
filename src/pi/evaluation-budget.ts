@@ -84,7 +84,7 @@ export function evaluationBudget(harness: () => Harness) {
       // Native summary requests bypass the generation request hook.
       hook(CompactionTask, {
         beforeCompact: async (_compaction, api, context) =>
-          (await allow(api, true, context)) ? undefined : { decline: true },
+          (await allow(api, true, context)) ? undefined : { kind: "decline" },
       }),
       hook(GenerationTask, {
         beforeRequest: async (_request, api, context) => {

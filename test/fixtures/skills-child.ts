@@ -8,7 +8,7 @@ import { ChatService } from "../../src/core/chats.ts";
 import { GuidanceFiles } from "../../src/core/guidance-files.ts";
 import { PrivateFiles } from "../../src/core/file-policy.ts";
 import { Projects } from "../../src/core/projects.ts";
-import { ProjectSkills, SKILLS_NAMESPACE } from "../../src/core/skills.ts";
+import { ProjectSkills } from "../../src/core/skills.ts";
 import { Workspaces } from "../../src/core/workspaces.ts";
 import { createPalCodemode } from "../../src/pi/codemode.ts";
 import { openStore } from "../../src/storage/store.ts";
@@ -60,7 +60,6 @@ registry.install(
 );
 const codemode = createPalCodemode({
   allows: (_conversation, name) => ["skills_search", "skills_read", "fx_pause"].includes(name),
-  namespaces: [SKILLS_NAMESPACE],
 });
 for (const extension of codemode.extensions) registry.install(extension);
 const faux = fauxProvider();

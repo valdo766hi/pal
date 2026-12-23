@@ -15,11 +15,7 @@ import {
   type JsonObject,
   ToolTask,
 } from "@earendil-works/pi-durable";
-import {
-  CODEMODE_TOOL_NAME,
-  type CodemodeNamespace,
-  createCodemodeExtension,
-} from "@earendil-works/pi-durable/codemode";
+import { CODEMODE_TOOL_NAME, createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 
 /** Host limits for every script; a script's own options may lower the first two, never raise them. */
 export type CodemodeCaps = {
@@ -50,7 +46,6 @@ export type ToolPolicy = (conversationId: ConversationId, toolName: string) => b
 export type PalCodemodeOptions = {
   readonly allows: ToolPolicy;
   readonly caps?: CodemodeCaps;
-  readonly namespaces?: readonly CodemodeNamespace[];
 };
 
 const CALL_LIMIT_GLOBAL = "palCallLimit";
@@ -96,8 +91,6 @@ class CallLimitedSandbox extends CodemodeSandbox {
 export function createPalCodemode(options: PalCodemodeOptions): {
   extensions: Extension[];
   sandbox: CodemodeSandbox;
-  /** The `codemode` extension over the same sandbox with other namespaces; installing it replaces the current one. */
-  withNamespaces(namespaces: readonly CodemodeNamespace[]): Extension;
 } {
   const caps = options.caps ?? DEFAULT_CODEMODE_CAPS;
   let workers = 0;
@@ -136,42 +129,48 @@ export function createPalCodemode(options: PalCodemodeOptions): {
 
   async function permitted(agent: Agent, conversation: ConversationId): Promise<Agent> {
     const allowed = await Promise.all(agent.callable.map((tool) => options.allows(conversation, tool.name)));
-    return { ...agent, callable: agent.callable.filter((_tool, index) => allowed[index]) };
-  }
-  const withNamespaces = (namespaces: readonly CodemodeNamespace[]): Extension => {
-    const extension = createCodemodeExtension({
-      sandbox,
-      models: false,
-      namespaces,
-      globals: [
-        {
-          name: CALL_LIMIT_GLOBAL,
-          execute: async () => {
-            throw new Error(`script call limit of ${caps.maxCalls} reached`);
-          },
-        },
-      ],
+    const callable = agent.callable.filter((_tool, index) => allowed[index]);
+    // Pi lists every namespace a selected extension declares, so one without a granted tool must go too.
+    const names = new Set(callable.map((tool) => tool.name));
+    const extensions = agent.extensions.map(({ namespace, ...extension }) => {
+      const tools = extension.tools?.filter((tool) => names.has(tool.name)) ?? [];
+      return { ...extension, tools, ...(namespace === undefined || tools.length === 0 ? {} : { namespace }) };
     });
-    // Native Code Mode snapshots callable metadata; execution checks alone would still expose ungranted tools.
-    return {
-      ...extension,
-      tools: (extension.tools ?? []).map((tool) => ({
-        ...tool,
-        execute: (args, api, context) =>
-          tool.execute(
-            args,
-            { ...api, agent: async (ctx) => permitted(await api.agent(ctx), api.conversationId) },
-            context,
-          ),
-      })),
-      sections: (extension.sections ?? []).map((section) => ({
-        ...section,
-        render: async (input, context) =>
-          section.render({ ...input, agent: await permitted(input.agent, input.conversationId) }, context),
-      })),
-    };
+    return { ...agent, callable, extensions };
+  }
+  const extension = createCodemodeExtension({
+    sandbox,
+    models: false,
+    // Pi's default lists names only; keep declarations in the prompt so scripts need no lookup call first.
+    inlineBudget: 3_000,
+    globals: [
+      {
+        name: CALL_LIMIT_GLOBAL,
+        execute: async () => {
+          throw new Error(`script call limit of ${caps.maxCalls} reached`);
+        },
+      },
+    ],
+  });
+  // Native Code Mode snapshots callable metadata; execution checks alone would still expose ungranted tools.
+  const guarded: Extension = {
+    ...extension,
+    tools: (extension.tools ?? []).map((tool) => ({
+      ...tool,
+      execute: (args, api, context) =>
+        tool.execute(
+          args,
+          { ...api, agent: async (ctx) => permitted(await api.agent(ctx), api.conversationId) },
+          context,
+        ),
+    })),
+    sections: (extension.sections ?? []).map((section) => ({
+      ...section,
+      render: async (input, context) =>
+        section.render({ ...input, agent: await permitted(input.agent, input.conversationId) }, context),
+    })),
   };
-  return { extensions: [policy, withNamespaces(options.namespaces ?? [])], sandbox, withNamespaces };
+  return { extensions: [policy, guarded], sandbox };
 }
 
 /** Rewrite the script's options line within the caps; an invalid script is left for code mode to report. */

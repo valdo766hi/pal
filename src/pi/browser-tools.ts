@@ -1,12 +1,10 @@
-import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
+import { defineExtension, defineTool, type ToolNamespace } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import type { ProjectBrowsers } from "../core/browser.ts";
 import { BrowserActionBody } from "../core/browser-page.ts";
 
-export const BROWSER_NAMESPACE: CodemodeNamespace = {
+const BROWSER_NAMESPACE: ToolNamespace = {
   name: "browser",
-  prefix: "browser_",
   description:
     "The project's sandboxed browser, only after the owner explicitly hands it to this chat. Observe text/opaque targets, then request one action. Every mutation needs owner approval, even in Full access. Never enter credentials; ask the owner to use Private login. After any interrupted action inspect before retrying; do not repeat a possibly completed action.",
 };
@@ -19,6 +17,7 @@ export function browserTools(current: () => ProjectBrowsers | undefined) {
   };
   return defineExtension({
     name: "pal.browser",
+    namespace: BROWSER_NAMESPACE,
     tools: [
       defineTool({
         name: "browser_observe",

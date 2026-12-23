@@ -46,9 +46,14 @@ export function contextBreakdown(
 ): ContextBreakdown {
   const tools = new Map<string, Owner>();
   const sections = new Map<string, Owner>();
+  const namespaces = new Map<string, string>();
   for (const extension of agent.extensions) {
     const found = owner(extension.name);
-    for (const tool of extension.tools ?? []) tools.set(tool.name, found);
+    for (const tool of extension.tools ?? []) {
+      tools.set(tool.name, found);
+      const namespace = tool.namespace ?? extension.namespace;
+      if (namespace !== undefined) namespaces.set(tool.name, namespace.name);
+    }
     for (const section of extension.sections ?? []) sections.set(section.key, found);
   }
   const totals = new Map<string, { label: string; tokens: number; items: Map<string, number> }>();
@@ -72,7 +77,7 @@ export function contextBreakdown(
       for (const [key, text] of Object.entries(message.sections ?? {})) {
         if (text === null) continue;
         if (key === "instructions") add("system", "System prompt", estimateTextTokens(text));
-        else if (key === CODEMODE_TOOL_NAME) inlined = codemode(text, tools, add, tool);
+        else if (key === CODEMODE_TOOL_NAME) inlined = codemode(text, tools, namespaces, add, tool);
         else {
           const found = sections.get(key);
           const label = SECTIONS[key] ?? (found === undefined ? key : `${found.label} · ${key}`);
@@ -167,28 +172,38 @@ export function contextBreakdown(
 }
 
 /**
- * Pi's `codemode` section lists each inlined tool under "### `id`" (or "### `id` (`name`)"), grouped under "## <name>"
- * namespace headings; the rest is Code Mode's own text. Returns the inlined tools' names.
+ * Pi's `codemode` section lists each inlined tool under "### `id`" (or "### `id` (`name`)") between "- <name>"
+ * namespace lines ("## <name>" headings in prompts stored before Pi 1.6); the rest is Code Mode's own text. Returns the
+ * inlined tools' names.
  */
 function codemode(
   text: string,
   tools: ReadonlyMap<string, Owner>,
+  namespaces: ReadonlyMap<string, string>,
   add: (id: string, label: string, tokens: number, item?: string) => void,
   tool: (name: string, tokens: number, item?: string) => void,
 ): Set<string> {
   const inlined = new Set<string>();
-  let namespace: string | undefined;
-  for (const chunk of text.split(/\n(?=## |### `)/)) {
+  // A description may hold list items of its own, so only a declared namespace's line ends a tool's declaration.
+  const names = new Set(namespaces.values());
+  const chunks = text
+    .split(/\n(?=## |### `|Namespaces of tools scripts can call|- [^\n]+)/)
+    .reduce<string[]>((all, part) => {
+      const line = /^- ([^\n:]+)/.exec(part)?.[1];
+      if (line === undefined || names.has(line) || all.length === 0) all.push(part);
+      else all[all.length - 1] += `\n${part}`;
+      return all;
+    }, []);
+  for (const chunk of chunks) {
     const heading = /^### `([^`]+)`(?: \(`([^`]+)`\))?/.exec(chunk);
     const name = heading?.[2] ?? heading?.[1];
     if (name === undefined) {
-      namespace = /^## ([^\n (]+)/.exec(chunk)?.[1] ?? namespace;
       add("tools:codemode", "Tools · Code Mode", estimateTextTokens(chunk));
       continue;
     }
     inlined.add(name);
     // MCP tools are listed by server, the namespace they are declared under.
-    tool(name, estimateTextTokens(chunk), tools.get(name)?.id === "mcp" && namespace !== undefined ? namespace : name);
+    tool(name, estimateTextTokens(chunk), tools.get(name)?.id === "mcp" ? (namespaces.get(name) ?? name) : name);
   }
   return inlined;
 }

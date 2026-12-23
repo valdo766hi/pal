@@ -41,7 +41,7 @@ The model has a single tool, `codemode`. Its scripts run in a QuickJS sandbox wi
 call-count limits, and can reach the host only through granted tools. Each tool call is checked against the current
 grants, workspace and command-approval mode immediately before it runs.
 
-Each script has one 100-call host budget shared by `tools.*`, `searchTools()`, `describeTool()` and
+Each script has one 100-call host budget shared by `tools.*`, `api()`, `searchTools()`, `describeTool()` and
 `describeNamespace()`, including rejected calls. Local output, `store()`/`load()` and `ALL_TOOLS` do not consume it.
 Pi journals budget rejections in the same order as other results. Changing the call limit or its adapter version
 refuses an unfinished replay rather than silently resetting its budget.

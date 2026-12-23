@@ -1,7 +1,13 @@
 import type { Context } from "@earendil-works/chord/context";
 import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
-import { defineDoc, defineExtension, defineTool, type ConversationId, type Harness } from "@earendil-works/pi-durable";
-import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
+import {
+  defineDoc,
+  defineExtension,
+  defineTool,
+  type ConversationId,
+  type Harness,
+  type ToolNamespace,
+} from "@earendil-works/pi-durable";
 import type { SqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite";
 import { type Static, Type } from "typebox";
 import type { Chat } from "./chats.ts";
@@ -80,9 +86,8 @@ function ownerSection(goal: Data["goal"]) {
   );
 }
 
-export const WORKING_NAMESPACE: CodemodeNamespace = {
+const WORKING_NAMESPACE: ToolNamespace = {
   name: "working-state",
-  prefix: "working_",
   description: "Read a saved owner goal and retain an unverified agent checkpoint across compaction/restart.",
   instructions:
     "Only the owner sets the goal. Checkpoints are notes, not test evidence. working_checks reads host receipts; shell_run's optional check binds a command to the current goal revision and zero-based acceptance criterion. Inspect unknown effects before another attempt; no automatic retries.",
@@ -115,6 +120,7 @@ export class WorkingState {
     this.allowance = workingAllowance({ working: Working, harness, ready: (id) => this.#ready(id), root });
     this.extension = defineExtension({
       name: "pal.working-state",
+      namespace: WORKING_NAMESPACE,
       hooks: this.allowance.extension.hooks ?? [],
       sections: [
         {

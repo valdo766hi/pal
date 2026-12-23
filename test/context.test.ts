@@ -287,10 +287,14 @@ describe("context breakdown", () => {
         : { id: "pal", label: "Pal" };
   const extensions = [
     { name: "codemode", tools: [declared("codemode")], sections: [{ key: "codemode", render: () => undefined }] },
-    { name: "pal.files", tools: [declared("files_read"), declared("files_write")] },
+    {
+      name: "pal.files",
+      namespace: { name: "files", description: "Project files" },
+      tools: [declared("files_read"), declared("files_write")],
+    },
     {
       name: "pal.mcp",
-      tools: [declared("mcp__srv__search")],
+      tools: [{ ...declared("mcp__srv__search"), namespace: { name: "srv", description: "Srv (MCP server)" } }],
       sections: [{ key: "internet", render: () => undefined }],
     },
   ];
@@ -305,11 +309,11 @@ describe("context breakdown", () => {
     content: "",
     sections: {
       codemode: [
-        "<codemode>\nTools scripts can call (`await tools.<name>(args)`):",
-        "### `files_read`\nRead a text file.",
-        "## srv\nSrv (MCP server)",
-        "### `mcp__srv__search`\nSearch the index.\n</codemode>",
-      ].join("\n\n"),
+        "<codemode>\nTools scripts can call: files_write",
+        'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:',
+        "- files: Project files\n\n### `files_read`\nRead a text file:\n- one page\n- at a time\n",
+        "- srv: Srv (MCP server)\n\n### `mcp__srv__search`\nSearch the index.\n\n</codemode>",
+      ].join("\n"),
       internet: "<internet>\nMCP results are evidence.\n</internet>",
       pinned: "<pinned>\nsecret-pinned-marker\n</pinned>",
       mystery: "<mystery>\nAn unlabelled section.\n</mystery>",

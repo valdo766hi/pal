@@ -59,7 +59,6 @@ async function setup() {
       credentials,
       registry,
       projectId: async () => (await projects.get(project.id))?.id,
-      codemode: codemode.withNamespaces,
     });
   const manager = await open();
   ref.manager = manager;

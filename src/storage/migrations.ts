@@ -476,6 +476,13 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     },
   },
+  {
+    version: 28,
+    name: "pi_durable_schema_3",
+    // Pi 1.10 then migrates its tables one way and writes tasks at versions Pi 1.5 cannot read, so older builds must
+    // refuse the store here; as at schema 23, work they started must finish under them first.
+    up: refuseUnfinishedWork,
+  },
 ];
 
 /**

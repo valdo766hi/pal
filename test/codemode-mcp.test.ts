@@ -61,11 +61,16 @@ describe("Code Mode over MCP", () => {
     );
     const { extensions, sandbox } = createPalCodemode({
       allows: (_conversation, name) => granted.some((tool) => tool.name === name),
-      namespaces: [{ name: "fixture", description: "Fixture web search", prefix: "mcp__fixture__" }],
     });
     cleanups.push(() => sandbox.close());
     const registry = createRegistry();
-    registry.install(defineExtension({ name: "mcp", tools: granted }));
+    registry.install(
+      defineExtension({
+        name: "mcp",
+        namespace: { name: "fixture", description: "Fixture web search" },
+        tools: granted,
+      }),
+    );
     for (const extension of extensions) registry.install(extension);
 
     const faux = fauxProvider();
