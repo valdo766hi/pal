@@ -10,8 +10,8 @@ import {
   ToolTask,
   type ConversationId,
   type TaskId,
+  type ToolNamespace,
 } from "@earendil-works/pi-durable";
-import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
 import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import { gnuTimeout } from "./timeout.ts";
@@ -26,9 +26,8 @@ export const CommandTimeoutBody = Type.Object(
   { seconds: Type.Integer({ minimum: COMMAND_TIMEOUT, maximum: MAX_COMMAND_TIMEOUT }) },
   { additionalProperties: false },
 );
-export const SHELL_NAMESPACE: CodemodeNamespace = {
+const SHELL_NAMESPACE: ToolNamespace = {
   name: "shell",
-  prefix: "shell_",
   description: "Trusted host commands, not sandboxed.",
   instructions:
     "Commands start in the project folder as the Pal user. Never access Pal data, credentials or unrelated private files. Print or return results. Interrupted commands have unknown effects: inspect before retrying.",
@@ -309,6 +308,7 @@ export function shellTools(options: {
 }) {
   return defineExtension({
     name: "pal.shell",
+    namespace: SHELL_NAMESPACE,
     // Installed before command approval, so the owner is never asked for a command its limit refuses.
     hooks: [
       hook(ToolTask, {

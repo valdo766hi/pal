@@ -355,7 +355,8 @@ export function helperBudget(harness: () => Harness, limits: HelperLimits = HELP
       hook(CompactionTask, {
         beforeCompact: async (_compaction, api, context) => {
           // Summaries bypass request hooks; bounded single-question helpers must not buy uncounted requests.
-          if (((await api.snapshot(Helper, api.conversationId, context))?.parent ?? 0) !== 0) return { decline: true };
+          if (((await api.snapshot(Helper, api.conversationId, context))?.parent ?? 0) !== 0)
+            return { kind: "decline" };
           return undefined;
         },
       }),

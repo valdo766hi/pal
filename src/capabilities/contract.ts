@@ -10,7 +10,6 @@ import {
   type ToolExecutionApi,
 } from "@earendil-works/pi-durable";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
-import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
 import { Type, type Static } from "typebox";
 import type { FolderGrants, FolderLease } from "../core/folders.ts";
 import { HttpError } from "../core/http.ts";
@@ -556,7 +555,13 @@ export class CompiledCapabilities {
             },
           } satisfies NonNullable<Extension["tools"]>[number];
         });
-        record.extension = defineExtension({ name: manifest.native, tools });
+        record.extension = defineExtension({
+          name: manifest.native,
+          tools,
+          ...(manifest.namespace === undefined
+            ? {}
+            : { namespace: { ...manifest.namespace, description: manifest.namespace.description ?? "" } }),
+        });
       }
       return opened;
     } catch (error) {
@@ -572,9 +577,6 @@ export class CompiledCapabilities {
         throw new Error(`Capability ${extension.name} collides with the kernel registry.`);
     }
     for (const { extension } of this.#opened) registry.install(extension);
-  }
-  get namespaces(): readonly CodemodeNamespace[] {
-    return this.#opened.flatMap(({ manifest }) => (manifest.namespace === undefined ? [] : [manifest.namespace]));
   }
   allows(name: string) {
     return (

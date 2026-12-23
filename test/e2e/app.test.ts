@@ -2472,7 +2472,7 @@ describe("Pal in a browser", () => {
     await shoot("provider-picker-1440");
     await picker
       .getByRole("radiogroup", { name: "OpenRouter models" })
-      .getByRole("radio", { name: /deepseek-flash-latest/ })
+      .getByRole("radio", { name: /deepseek-flash-latest$/ })
       .click();
     await picker.waitFor({ state: "detached" });
     const chatgptRequests = () => fixture.apiRequests.filter((request) => request.path === "/v1/responses").length;
@@ -2697,7 +2697,7 @@ describe("Pal in a browser", () => {
     await heading("Choose a model").waitFor();
     await view.getByLabel("Search models").fill("deepseek-flash-latest");
     const models = view.getByRole("radiogroup", { name: "Default model" });
-    await models.getByRole("radio", { name: /deepseek-flash-latest/ }).check();
+    await models.getByRole("radio", { name: /deepseek-flash-latest$/ }).check();
     await expect.poll(() => next.isEnabled()).toBe(true);
     expect(await fresh.settings.defaultModel()).toEqual({
       provider: "openrouter",
@@ -2708,7 +2708,7 @@ describe("Pal in a browser", () => {
     await next.click();
     await heading("Choose a model").waitFor();
     await view.getByLabel("Search models").fill("deepseek-flash-latest");
-    expect(await models.getByRole("radio", { name: /deepseek-flash-latest/ }).isChecked()).toBe(true);
+    expect(await models.getByRole("radio", { name: /deepseek-flash-latest$/ }).isChecked()).toBe(true);
     await view.setViewportSize({ width: 390, height: 844 });
     expect(await view.evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
     await snap("onboarding-model-390");

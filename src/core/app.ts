@@ -26,20 +26,20 @@ import { StdioPrograms } from "../pi/mcp-stdio.ts";
 import { loadMasterKey, SqliteCredentialStore } from "../storage/credentials.ts";
 import { openStore, type Store } from "../storage/store.ts";
 import { CommandApprovals } from "./approvals.ts";
-import { BROWSER_NAMESPACE, browserTools } from "../pi/browser-tools.ts";
+import { browserTools } from "../pi/browser-tools.ts";
 import { type BrowserRuntime, browserRuntime, ProjectBrowsers } from "./browser.ts";
 import { type Barrier, chatConfiguration, ChatService } from "./chats.ts";
 import { helperBudget, HelperLinks, type HelperLimits } from "./delegation.ts";
 import { BuiltinExtensions, PLUGINS, releaseIdentity } from "./extensions.ts";
 import { ChatContext } from "./context.ts";
-import { WORKING_NAMESPACE, WorkingState } from "./working-state.ts";
+import { WorkingState } from "./working-state.ts";
 import { workspaceRevision } from "./workspace-revision.ts";
-import { INSTRUCTIONS_NAMESPACE, ProjectInstructions } from "./instructions.ts";
+import { ProjectInstructions } from "./instructions.ts";
 import { GuidanceFiles } from "./guidance-files.ts";
 import { PrivateFiles } from "./file-policy.ts";
-import { ProjectSkills, SKILLS_NAMESPACE } from "./skills.ts";
+import { ProjectSkills } from "./skills.ts";
 import { Changes } from "./changes.ts";
-import { FILES_NAMESPACE, fileTools, projectFiles } from "./files.ts";
+import { fileTools, projectFiles } from "./files.ts";
 import { FolderGrants } from "./folders.ts";
 import { CompiledCapabilities, type CompiledCapability } from "../capabilities/contract.ts";
 import { HttpError } from "./http.ts";
@@ -48,7 +48,6 @@ import {
   COMPACT_EXTENSION,
   compactOutput,
   HostCommands,
-  SHELL_NAMESPACE,
   shellTools,
   WorkspaceLocks,
 } from "./execution.ts";
@@ -371,7 +370,7 @@ export async function openPal(
           );
         if (workspace.mode === "read-only" && ["files_write", "files_edit", "shell_run"].includes(name)) return false;
         return (
-          name.startsWith(FILES_NAMESPACE.prefix) ||
+          name.startsWith("files_") ||
           name === "shell_run" ||
           openedCapabilities.allows(name) ||
           name === "instructions_scope" ||
@@ -382,19 +381,10 @@ export async function openPal(
           name === "working_allowance" ||
           name === "working_checkpoint" ||
           name === "agents_delegate" ||
-          (name.startsWith(BROWSER_NAMESPACE.prefix) && browsers?.allows(conversation) === true) ||
+          (name.startsWith("browser_") && browsers?.allows(conversation) === true) ||
           (await mcp?.allowsInConversation(conversation, name)) === true
         );
       },
-      namespaces: [
-        FILES_NAMESPACE,
-        SHELL_NAMESPACE,
-        ...openedCapabilities.namespaces,
-        BROWSER_NAMESPACE,
-        INSTRUCTIONS_NAMESPACE,
-        SKILLS_NAMESPACE,
-        WORKING_NAMESPACE,
-      ],
     });
     sandbox = codemode.sandbox;
     for (const extension of codemode.extensions) registry.install(extension);
@@ -467,17 +457,6 @@ export async function openPal(
       registry,
       stdio: new StdioPrograms([options.dataRoot, options.installRoot, "/nix/store"]),
       projectId: async (conversation) => (await projectFor(conversation))?.id,
-      codemode: (namespaces) =>
-        codemode.withNamespaces([
-          FILES_NAMESPACE,
-          SHELL_NAMESPACE,
-          ...openedCapabilities.namespaces,
-          BROWSER_NAMESPACE,
-          INSTRUCTIONS_NAMESPACE,
-          SKILLS_NAMESPACE,
-          WORKING_NAMESPACE,
-          ...namespaces,
-        ]),
     });
     mcp = connections;
     const plugins = new Map(
@@ -510,9 +489,10 @@ export async function openPal(
       ...chatContext.extension,
       tools: [
         ...(chatContext.extension.tools ?? []),
-        ...(instructions.extension.tools ?? []),
-        ...(skills.extension.tools ?? []),
-        ...(working.extension.tools ?? []),
+        // Only these extensions' parts are installed, so each tool carries the namespace its extension declares.
+        ...[instructions.extension, skills.extension, working.extension].flatMap(({ namespace, tools = [] }) =>
+          tools.map((tool) => (namespace === undefined ? tool : { ...tool, namespace })),
+        ),
       ],
       sections: [
         ...(chatContext.extension.sections ?? []),

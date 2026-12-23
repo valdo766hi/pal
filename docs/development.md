@@ -442,6 +442,8 @@ upgrades only once its release finished that work. Pal stores streamed answers a
 each throttled commit (`settings.progress.persistWithinMs: 0`), as before Pi 1.5, so a crash still loses only the last
 throttle interval.
 
+Store format 28 comes before Pi Durable 1.10's one-way migration of its own tables, with the same rules as format 23.
+
 ### Evaluations
 
 Tasks are versioned in `src/evaluation/tasks.ts`, each with a frozen starting repository under

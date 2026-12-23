@@ -390,7 +390,6 @@ describe("compiled capability contract", () => {
     expect(view.catalog.map((item) => item.id)).toEqual(["files", "shell", "browser", "compact"]);
     expect(view.selected.map((item) => item.id)).not.toContain("memory");
     expect(view.selected.map((item) => item.id)).not.toContain("helpers");
-    expect(f.pal.capabilities.namespaces).toEqual([]);
     expect(() => projectMemory(f.pal.capabilities)).toThrow("Memory is not included");
     const chat = await f.pal.chats.createChat("without-memory", { projectId: f.project.id }, context);
     const { conversation, output } = await f.run(

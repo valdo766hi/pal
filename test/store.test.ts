@@ -72,7 +72,21 @@ async function openChats(dataRoot: string) {
 }
 
 /** Reshape a current store into what a release on Pi 1.3 left: Pal schema 22, Pi schema 1 without `sleeping`. */
+/** Rewrites a store as a release on Pi 1.5 left it: indexed strings as JSON literals, Pal schema 27. */
+async function asPiOneFiveStore(dataRoot: string): Promise<void> {
+  const database = await openDatabase(join(dataRoot, "pal.sqlite"));
+  await database.transaction(async (tx) => {
+    await tx.run("UPDATE pi_tasks SET kind = json_quote(kind)");
+    await tx.run("UPDATE pi_submissions SET request_id = json_quote(request_id) WHERE request_id IS NOT NULL");
+    await tx.run("UPDATE pi_documents SET kind = json_quote(kind), key_value = json_quote(key_value)");
+    await tx.run("UPDATE pi_durable_schema SET version = 2");
+    await tx.run("DELETE FROM pal_migrations WHERE version > 27");
+  });
+  await database.close();
+}
+
 async function asPiOneThreeStore(dataRoot: string): Promise<void> {
+  await asPiOneFiveStore(dataRoot);
   const database = await openDatabase(join(dataRoot, "pal.sqlite"));
   await database.transaction(async (tx) => {
     const table = await tx.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE name = 'pi_tasks'");
@@ -224,7 +238,7 @@ describe("store", () => {
     await asPiOneThreeStore(dataRoot);
 
     const after = await openChats(dataRoot);
-    expect(await after.store.database.all("SELECT version FROM pi_durable_schema")).toEqual([{ version: 2 }]);
+    expect(await after.store.database.all("SELECT version FROM pi_durable_schema")).toEqual([{ version: 3 }]);
     expect(await after.store.database.get("SELECT max(version) AS n FROM pal_migrations")).toEqual({
       n: MIGRATIONS.at(-1)?.version,
     });
@@ -252,7 +266,7 @@ describe("store", () => {
     const path = join(dataRoot, "pal.sqlite");
     const database = await openDatabase(path);
     await database.run(
-      "INSERT INTO pi_tasks (id, conversation_id, kind, status, abort_requested, background, record) VALUES (1, 1, 'fixture', 'pending', 0, 0, '{}')",
+      "INSERT INTO pi_tasks (id, conversation_id, kind, status, abort_requested, background, record) VALUES (1, 1, '\"fixture\"', 'pending', 0, 0, '{}')",
     );
     const unfinished = await snapshot(database);
     await database.close();
@@ -264,7 +278,7 @@ describe("store", () => {
     await reopened.close();
 
     const store = await openStore(dataRoot);
-    expect(await store.database.all("SELECT version FROM pi_durable_schema")).toEqual([{ version: 2 }]);
+    expect(await store.database.all("SELECT version FROM pi_durable_schema")).toEqual([{ version: 3 }]);
     expect(await store.database.get("SELECT max(version) AS n FROM pal_migrations")).toEqual({
       n: MIGRATIONS.at(-1)?.version,
     });
@@ -512,6 +526,43 @@ describe("store", () => {
       n: MIGRATIONS.at(-1)?.version,
     });
     await upgraded.close();
+  });
+
+  it("upgrades a Pi 1.5 store one way once its work is finished: history and request IDs survive", async () => {
+    const dataRoot = await tempDir();
+    const before = await openChats(dataRoot);
+    const chat = await before.chats.createChat("pi-ten-chat", { projectId: "project-1" }, context);
+    await before.chats.submit(chat.id, "pi-ten-before", { text: "before" }, context);
+    await before.harness.waitForIdle(context);
+    await before.harness.close(context);
+    await asPiOneFiveStore(dataRoot);
+
+    const path = join(dataRoot, "pal.sqlite");
+    const old = await openDatabase(path);
+    await old.run("UPDATE pi_tasks SET status = 'pending' WHERE id = (SELECT max(id) FROM pi_tasks)");
+    const unfinished = await snapshot(old);
+    await old.close();
+    await expect(openStore(dataRoot)).rejects.toThrow(/unfinished work needs its retained Pal release/);
+    const refused = await openDatabase(path);
+    expect(await snapshot(refused)).toEqual(unfinished);
+    await refused.run("UPDATE pi_tasks SET status = 'terminal'");
+    await refused.close();
+
+    const after = await openChats(dataRoot);
+    expect(await after.store.database.all("SELECT version FROM pi_durable_schema")).toEqual([{ version: 3 }]);
+    expect(await after.store.storage.submissionByRequest(chat.conversationId, "pi-ten-before", context)).toBeDefined();
+    await after.chats.submit(chat.id, "pi-ten-after", { text: "after" }, context);
+    await after.harness.waitForIdle(context);
+    const conversation = await after.harness.conversation(chat.conversationId, context);
+    const messages = (await conversation?.context(context))?.messages ?? [];
+    expect(messages.map((message) => message.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    await after.harness.close(context);
+
+    const migrated = await openDatabase(path);
+    cleanups.push(() => migrated.close());
+    await expect(migrate(migrated, MIGRATIONS.slice(0, 27))).rejects.toThrow(
+      /migration 28 'pi_durable_schema_3'.*does not know/,
+    );
   });
 
   it("numbers migrations consecutively from 1", () => {

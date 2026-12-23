@@ -203,7 +203,7 @@ export function workingAllowance(host: Host) {
           } catch {
             context.abortSignal?.throwIfAborted();
           }
-          return { decline: true };
+          return { kind: "decline" };
         },
       }),
       hook(ToolTask, {

@@ -36,11 +36,16 @@ async function setup(options: {
   const { extensions, sandbox } = createPalCodemode({
     allows: options.allows ?? (() => true),
     caps: { ...DEFAULT_CODEMODE_CAPS, ...options.caps },
-    namespaces: [{ name: "fixture", prefix: "fx_", description: "Fixture tools" }],
   });
   cleanups.push(() => sandbox.close());
   const registry = createRegistry();
-  registry.install(defineExtension({ name: "fixture", tools: options.tools ?? [] }));
+  registry.install(
+    defineExtension({
+      name: "fixture",
+      namespace: { name: "fixture", description: "Fixture tools" },
+      tools: options.tools ?? [],
+    }),
+  );
   for (const extension of extensions) registry.install(extension);
 
   const faux = fauxProvider();
@@ -139,7 +144,29 @@ return seen;`,
     expect(text(result).match(/call limit of 3 reached/g)).toHaveLength(2);
   });
 
-  it.each(['searchTools("Fixture")', 'describeTool("fx_count")', 'describeNamespace("fixture")'])(
+  it("hides the namespaces of tools the conversation is not granted, in the prompt and from discovery", async () => {
+    let granted = false;
+    const { root, faux } = await setup({
+      tools: [counter("fx_count").registration],
+      allows: () => granted,
+      scripts: [['return await api("fixture").catch((error) => error.message);']],
+    });
+    const prompt = async () => {
+      const { messages } = await root.context(context);
+      return JSON.stringify(messages.filter((message) => message.role === "system"));
+    };
+    const [refused] = await run(root);
+    expect(text(refused)).not.toContain("fx_count");
+    expect(text(refused)).not.toContain("Fixture tools");
+    expect(await prompt()).not.toContain("Fixture tools");
+    granted = true;
+    faux.setResponses([fauxAssistantMessage(fauxText("Done."))]);
+    await run(root);
+    expect(await prompt()).toContain("- fixture: Fixture tools");
+    expect(await prompt()).toContain("### `fx_count`");
+  });
+
+  it.each(['api("fixture")', 'searchTools("Fixture")', 'describeTool("fx_count")', 'describeNamespace("fixture")'])(
     "counts discovery calls through %s against the script budget",
     async (call) => {
       const tool = counter("fx_count");

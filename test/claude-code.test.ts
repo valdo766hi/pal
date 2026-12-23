@@ -124,7 +124,7 @@ describe("Claude subscription provider plugin", () => {
     await f.pal.providers.setEnabled("claude-code", true);
     const models = (await f.pal.providers.list()).find((provider) => provider.id === "claude-code")?.models ?? [];
     // The account's models, as Claude Code discovered them, not the built-in list.
-    expect(models.map(({ name }) => name)).toEqual(["Claude Sonnet 4.5 (latest)"]);
+    expect(models.map(({ name }) => name)).toEqual(["Claude Sonnet 4.6"]);
     const [model] = models;
     if (model === undefined) throw new Error("no Claude Code model listed");
     await f.conversation.configure({ model: { provider: "claude-code", modelId: model.id } }, context);

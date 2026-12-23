@@ -4,11 +4,10 @@ import type { CredentialStore } from "@earendil-works/pi-ai";
 import {
   type ConversationId,
   defineExtension,
-  type Extension,
   type Registry,
   type ToolExecutionApi,
+  type ToolNamespace,
 } from "@earendil-works/pi-durable";
-import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
 import type { SqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite";
 import {
   type CallToolResult,
@@ -140,8 +139,6 @@ export type McpManagerOptions = {
   readonly database: SqliteDatabase;
   readonly credentials: CredentialStore;
   readonly registry: Registry;
-  /** Builds the `codemode` extension for these namespaces; installing it replaces the current one. */
-  readonly codemode: (namespaces: readonly CodemodeNamespace[]) => Extension;
   readonly projectId: (conversation: ConversationId) => Promise<string | undefined>;
   readonly stdio?: StdioPrograms;
 };
@@ -181,7 +178,6 @@ export class McpManager {
   readonly #database: SqliteDatabase;
   readonly #credentials: CredentialStore;
   readonly #registry: Registry;
-  readonly #codemode: (namespaces: readonly CodemodeNamespace[]) => Extension;
   readonly #servers = new Map<string, Server>();
   readonly #live = new Map<string, Live>();
   readonly grants: McpGrants;
@@ -199,7 +195,6 @@ export class McpManager {
     this.#database = options.database;
     this.#credentials = options.credentials;
     this.#registry = options.registry;
-    this.#codemode = options.codemode;
     this.#projectId = options.projectId;
     this.#stdio = options.stdio;
     this.#cache = new McpQueryCache(options.database);
@@ -1050,7 +1045,7 @@ export class McpManager {
     });
   }
 
-  /** Publish the enabled servers' approved tools, their Code Mode namespaces and the model's guidance. */
+  /** Publish the enabled servers' approved tools, each under its server's namespace, and the model's guidance. */
   #install(): void {
     const enabled = [...this.#servers.values()].filter(
       (server) => server.enabled && this.#programApproved(server) && Object.keys(server.approved).length > 0,
@@ -1081,6 +1076,11 @@ export class McpManager {
             freshness,
           ),
       };
+      const namespace: ToolNamespace = {
+        name: server.id,
+        description: preset?.description ?? `${server.name} (MCP server)`,
+        ...(preset === undefined ? {} : { instructions: preset.instructions }),
+      };
       return [
         ...mcpTools(
           server.id,
@@ -1095,7 +1095,7 @@ export class McpManager {
           approved.filter((tool) => !reviewed.includes(tool.remote)),
           "unsafe",
         ),
-      ];
+      ].map((tool) => ({ ...tool, namespace }));
     });
     this.#installed = installed;
     this.#registry.install(
@@ -1142,19 +1142,6 @@ export class McpManager {
           },
         ],
       }),
-    );
-    this.#registry.install(
-      this.#codemode(
-        enabled.map((server) => {
-          const preset = PRESETS.find((candidate) => candidate.id === server.preset);
-          return {
-            name: server.id,
-            prefix: `mcp__${server.id}__`,
-            description: preset?.description ?? `${server.name} (MCP server)`,
-            ...(preset === undefined ? {} : { instructions: preset.instructions }),
-          };
-        }),
-      ),
     );
   }
 }
